@@ -298,12 +298,12 @@
 </script>
 
 <script>
-  // ===== Instelling: waar de inschrijving naartoe wordt gestuurd =====
-  // Maak gratis een formulier aan op https://formspree.io en plak hier jullie adres,
-  // bv. "https://formspree.io/f/abcdwxyz". Laat het leeg om te testen: dan opent
-  // het mailprogramma van de bezoeker met de ingevulde inschrijving.
-  var FORM_ENDPOINT = "";
-  var CONTACT_MAIL = "info@nachtvanzonnepit.be";
+  // ===== Instelling: inschrijvingen worden gemaild naar dit adres =====
+  // Via FormSubmit (formsubmit.co). Bij de allereerste inschrijving stuurt FormSubmit
+  // een activatiemail naar dit adres: klik daarin op de bevestigingsknop, anders komen
+  // er geen inschrijvingen binnen.
+  var CONTACT_MAIL = "jasper.lismont@leerling.viio.be";
+  var FORM_ENDPOINT = "https://formsubmit.co/ajax/" + CONTACT_MAIL;
 
   (function () {
     var form = document.getElementById('inschrijfformulier');
@@ -367,7 +367,11 @@
         email: form.email.value.trim(),
         telefoon: form.telefoon.value.trim(),
         aantal: form.aantal.value.trim(),
-        opmerking: form.opmerking.value.trim()
+        opmerking: form.opmerking.value.trim(),
+        _subject: 'Inschrijving Nacht van Zonnepit: ' + form.ploegnaam.value.trim(),
+        _template: 'table',
+        _captcha: 'false',
+        _autoresponse: 'Bedankt, jullie inschrijving voor de Nacht van Zonnepit is ontvangen. Wij delen op voorhand de tafels in en nemen contact op als er iets onduidelijk is.'
       };
 
       if (!FORM_ENDPOINT) {
@@ -385,18 +389,53 @@
         return;
       }
 
+      var oudeTekst = knop.textContent;
       knop.disabled = true;
+      knop.textContent = 'Bezig met versturen…';
+
+      // Stopt na 15 seconden, zodat de knop nooit eindeloos blijft laden
+      var stop = new AbortController();
+      var timer = setTimeout(function () { stop.abort(); }, 15000);
+
+      function klaar() {
+        clearTimeout(timer);
+        knop.disabled = false;
+        knop.textContent = oudeTekst;
+      }
+      function mislukt(reden) {
+        console.error('Inschrijving niet verstuurd:', reden);
+        klaar();
+        var mail = 'mailto:' + CONTACT_MAIL +
+          '?subject=' + encodeURIComponent('Inschrijving ploeg ' + data.ploegnaam) +
+          '&body=' + encodeURIComponent(
+            'Ploeg: ' + data.ploegnaam + '\nContactpersoon: ' + data.contactpersoon +
+            '\nE-mail: ' + data.email + '\nTelefoon: ' + (data.telefoon || '-') +
+            '\nAantal personen: ' + data.aantal + '\nOpmerking: ' + (data.opmerking || '-'));
+        melding.className = 'melding mis';
+        melding.textContent = 'Er ging iets mis bij het versturen. Probeer het opnieuw. Lukt het nog niet, mail ons dan op ' + CONTACT_MAIL + ' ';
+        var a = document.createElement('a');
+        a.href = mail; a.textContent = '(of klik hier om de inschrijving per mail te versturen)';
+        melding.appendChild(a);
+        melding.hidden = false;
+      }
+
       fetch(FORM_ENDPOINT, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-        body: JSON.stringify(data)
+        body: JSON.stringify(data),
+        signal: stop.signal
       }).then(function (r) {
-        if (!r.ok) throw new Error('mislukt');
-        form.reset();
-        toonMelding('ok', 'Bedankt, jullie inschrijving is ontvangen. We sturen een bevestiging naar ' + data.email + '.');
-      }).catch(function () {
-        toonMelding('mis', 'Er ging iets mis bij het versturen. Probeer het opnieuw. Lukt het nog niet, mail ons dan op ' + CONTACT_MAIL + '.');
-      }).then(function () { knop.disabled = false; });
+        return r.text().then(function (tekst) {
+          var antwoord = {};
+          try { antwoord = JSON.parse(tekst); } catch (e) {}
+          if (!r.ok || antwoord.success === false || antwoord.success === 'false') {
+            throw new Error(antwoord.message || ('status ' + r.status));
+          }
+          klaar();
+          form.reset();
+          toonMelding('ok', 'Bedankt, jullie inschrijving is ontvangen. We sturen een bevestiging naar ' + data.email + '.');
+        });
+      }).catch(mislukt);
     });
   })();
 </script>
