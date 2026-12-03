@@ -393,18 +393,27 @@
       knop.disabled = true;
       knop.textContent = 'Bezig met versturen…';
 
-      // Stopt na 15 seconden, zodat de knop nooit eindeloos blijft laden
+      // FormSubmit antwoordt soms traag. We wachten tot 90 seconden en tonen intussen een uitleg.
       var stop = new AbortController();
-      var timer = setTimeout(function () { stop.abort(); }, 15000);
+      var timer = setTimeout(function () { stop.abort(); }, 90000);
+      var wachtTimer = setTimeout(function () {
+        toonMelding('info', 'Even geduld, het versturen duurt iets langer dan normaal. Sluit deze pagina niet.');
+      }, 5000);
 
       function klaar() {
         clearTimeout(timer);
+        clearTimeout(wachtTimer);
         knop.disabled = false;
         knop.textContent = oudeTekst;
       }
       function mislukt(reden) {
         console.error('Inschrijving niet verstuurd:', reden);
         klaar();
+        if (reden && reden.name === 'AbortError') {
+          // Geen antwoord gekregen: de inschrijving is mogelijk wel verstuurd
+          toonMelding('info', 'We kregen geen antwoord van de server. Je inschrijving is mogelijk wel verstuurd. Wacht enkele minuten en controleer je mailbox voor je opnieuw probeert, zodat je niet twee keer inschrijft.');
+          return;
+        }
         var mail = 'mailto:' + CONTACT_MAIL +
           '?subject=' + encodeURIComponent('Inschrijving ploeg ' + data.ploegnaam) +
           '&body=' + encodeURIComponent(
